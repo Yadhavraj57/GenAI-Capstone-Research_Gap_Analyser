@@ -1,0 +1,50 @@
+services:
+
+  ollama:
+    image: ollama/ollama:latest
+    container_name: ollama
+    volumes:
+      - ollama_models:/root/.ollama
+    ports:
+      - "11434:11434"
+    restart: unless-stopped
+
+  ollama-init:
+    image: ollama/ollama:latest
+    container_name: ollama-init
+    depends_on:
+      - ollama
+    volumes:
+      - ollama_models:/root/.ollama
+    entrypoint: >
+      sh -c "
+        echo 'Waiting for Ollama...';
+        until curl -sf http://ollama:11434/api/tags > /dev/null; do sleep 3; done;
+        echo 'Pulling llama3.2:3b...';
+        OLLAMA_HOST=http://ollama:11434 ollama pull llama3.2:3b;
+        echo 'Done.';
+      "
+    restart: "no"
+
+  lit-gap-analyzer:
+    build: .
+    container_name: lit-gap-analyzer
+    ports:
+      - "8501:8501"
+    depends_on:
+      - ollama
+    environment:
+      - OLLAMA_BASE_URL=http://ollama:11434
+      - DEFAULT_MODEL=llama3.2:3b
+      - VECTOR_DB_DIR=/app/data/vector_db
+      - SUMMARIES_FILE=/app/data/paper_summaries.json
+      - HF_HUB_OFFLINE=1
+      - TRANSFORMERS_OFFLINE=1
+      - TIKTOKEN_CACHE_DIR=/root/.cache/huggingface/tiktoken
+    volumes:
+      - app_data:/app/data
+    restart: unless-stopped
+
+volumes:
+  ollama_models:
+  app_data:
